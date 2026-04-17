@@ -307,7 +307,7 @@ def get_sprints_by_name(board_id: int, state: str = None) -> str:
 # ─── 5. Write Operations ───────────────────────────────────────────────────────
 
 
-@mcp.tool(enabled=ENABLE_WRITE)
+@mcp.tool()
 def create_issue(
     project_key: str,
     summary: str,
@@ -335,7 +335,7 @@ def create_issue(
         raise HTTPException(status_code=400, detail=f"Failed to create issue: {e}")
 
 
-@mcp.tool(enabled=ENABLE_WRITE)
+@mcp.tool()
 def update_issue(
     issue_key: str,
     summary: str = None,
@@ -366,7 +366,7 @@ def update_issue(
         raise HTTPException(status_code=400, detail=f"Failed to update issue {issue_key}: {e}")
 
 
-@mcp.tool(enabled=ENABLE_WRITE)
+@mcp.tool()
 def add_comment(issue_key: str, comment_body: str) -> str:
     """Add a comment to a Jira issue."""
     try:
@@ -377,7 +377,7 @@ def add_comment(issue_key: str, comment_body: str) -> str:
         raise HTTPException(status_code=400, detail=f"Failed to add comment to {issue_key}: {e}")
 
 
-@mcp.tool(enabled=ENABLE_WRITE)
+@mcp.tool()
 def delete_comment(issue_key: str, comment_id: str) -> str:
     """Delete a comment from a Jira issue."""
     try:
@@ -411,7 +411,7 @@ def get_issue_comments(issue_key: str) -> str:
         raise HTTPException(status_code=400, detail=f"Failed to get comments for {issue_key}: {e}")
 
 
-@mcp.tool(enabled=ENABLE_WRITE)
+@mcp.tool()
 def assign_issue(issue_key: str, assignee: str) -> str:
     """Assign a Jira issue to a user."""
     try:
@@ -422,7 +422,7 @@ def assign_issue(issue_key: str, assignee: str) -> str:
         raise HTTPException(status_code=400, detail=f"Failed to assign issue {issue_key}: {e}")
 
 
-@mcp.tool(enabled=ENABLE_WRITE)
+@mcp.tool()
 def unassign_issue(issue_key: str) -> str:
     """Unassign a Jira issue."""
     try:
@@ -433,7 +433,7 @@ def unassign_issue(issue_key: str) -> str:
         raise HTTPException(status_code=400, detail=f"Failed to unassign issue {issue_key}: {e}")
 
 
-@mcp.tool(enabled=ENABLE_WRITE)
+@mcp.tool()
 def transition_issue(issue_key: str, transition_name: str, comment: str = None) -> str:
     """Transition a Jira issue to a new status."""
     try:
@@ -476,7 +476,7 @@ def get_issue_transitions(issue_key: str) -> str:
         )
 
 
-@mcp.tool(enabled=ENABLE_WRITE)
+@mcp.tool()
 def delete_issue(issue_key: str) -> str:
     """Delete a Jira issue (use with caution)."""
     try:
@@ -487,7 +487,7 @@ def delete_issue(issue_key: str) -> str:
         raise HTTPException(status_code=400, detail=f"Failed to delete issue {issue_key}: {e}")
 
 
-@mcp.tool(enabled=ENABLE_WRITE)
+@mcp.tool()
 def add_issue_labels(issue_key: str, labels: list) -> str:
     """Add labels to a Jira issue."""
     try:
@@ -500,7 +500,7 @@ def add_issue_labels(issue_key: str, labels: list) -> str:
         raise HTTPException(status_code=400, detail=f"Failed to add labels to {issue_key}: {e}")
 
 
-@mcp.tool(enabled=ENABLE_WRITE)
+@mcp.tool()
 def remove_issue_labels(issue_key: str, labels: list) -> str:
     """Remove labels from a Jira issue."""
     try:
@@ -513,6 +513,46 @@ def remove_issue_labels(issue_key: str, labels: list) -> str:
         raise HTTPException(
             status_code=400, detail=f"Failed to remove labels from {issue_key}: {e}"
         )
+
+
+@mcp.tool()
+def link_issues(inward_issue: str, outward_issue: str, link_type: str = "Blocks") -> str:
+    """Create a link between two Jira issues.
+
+    Args:
+        inward_issue: The issue key that is affected (e.g. the blocked issue)
+        outward_issue: The issue key that causes the effect (e.g. the blocking issue)
+        link_type: The link type name - common values: Blocks, Cloners, Duplicate, Related, Depend
+    """
+    try:
+        get_jira_client(get_http_headers()).create_issue_link(link_type, outward_issue, inward_issue)
+        return f"Linked {inward_issue} and {outward_issue} with link type '{link_type}'"
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Failed to link {inward_issue} and {outward_issue}: {e}")
+
+
+@mcp.tool()
+def get_issue_links(issue_key: str) -> str:
+    """Get all links for a Jira issue."""
+    try:
+        issue = get_jira_client(get_http_headers()).issue(issue_key)
+        links = []
+        for link in issue.fields.issuelinks:
+            link_data = {"type": link.type.name}
+            if hasattr(link, "outwardIssue") and link.outwardIssue:
+                link_data["direction"] = "outward"
+                link_data["description"] = link.type.outward
+                link_data["issue"] = link.outwardIssue.key
+                link_data["summary"] = link.outwardIssue.fields.summary
+            elif hasattr(link, "inwardIssue") and link.inwardIssue:
+                link_data["direction"] = "inward"
+                link_data["description"] = link.type.inward
+                link_data["issue"] = link.inwardIssue.key
+                link_data["summary"] = link.inwardIssue.fields.summary
+            links.append(link_data)
+        return to_markdown(links) if links else f"No links found for {issue_key}"
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Failed to get links for {issue_key}: {e}")
 
 
 # ─── 6. Utility functions ─────────────────────────────────────────────────────
